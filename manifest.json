@@ -1,0 +1,18 @@
+{
+  "name": "Torre di Controllo Viaggi & Accomodation",
+  "short_name": "Torre Viaggi",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#2563eb",
+  "description": "Strumento PWA offline per Production Manager: accorpamento fiere, calcolo soggiorno e controllo budget.",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
