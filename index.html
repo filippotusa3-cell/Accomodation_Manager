@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Torre di Controllo Viaggi v6 - PWA Production Manager</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Torre Viaggi">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg-main: #f4f6f9; --card-bg: #ffffff; --text-main: #1e293b; --text-muted: #64748b;
+            --accent-blue: #2563eb; --booking-blue: #003580; --airbnb-red: #ff385c;
+            --border-color: #e2e8f0; --success: #10b981; --warning: #f59e0b; --danger: #ef4444;
+        }
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        body { background-color: var(--bg-main); color: var(--text-main); margin: 0; padding: 24px; }
+        @media (max-width: 700px) { body { padding: 10px; } .search-input { width: 100% !important; } }
+
+        .header { max-width: 1300px; margin: 0 auto 20px auto; display: flex; justify-content: space-between; align-items: center; background: var(--card-bg); padding: 20px 28px; border-radius: 16px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); border: 1px solid var(--border-color); flex-wrap: wrap; gap: 16px; }
+        .header h1 { font-size: 22px; margin: 0; color: #0f172a; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .header p { margin: 4px 0 0 0; font-size: 14px; color: var(--text-muted); }
+        .stats { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .stat-box { background: #f8fafc; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-color); text-align: center; min-width: 90px; }
+        .stat-num { font-size: 18px; font-weight: 700; color: #0f172a; }
+        .stat-label { font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-top: 2px; }
+
+        .cloud-bar { max-width: 1300px; margin: 0 auto 20px auto; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .cloud-info { font-size: 13px; color: #1e3a8a; font-weight: 500; }
+        .cloud-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+        .btn-cloud { background: #ffffff; border: 1px solid #3b82f6; color: #2563eb; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.15s; text-decoration: none; }
+        .btn-cloud:hover { background: #3b82f6; color: #ffffff; }
+        .btn-cloud.primary { background: #2563eb; color: #ffffff; border-color: #1d4ed8; }
+        .btn-cloud.primary:hover { background: #1d4ed8; }
+        .btn-cloud.warning { background: #fffbeb; color: #d97706; border-color: #fde68a; }
+        .btn-cloud.warning:hover { background: #f59e0b; color: #ffffff; }
+        .btn-cloud.grey { background:#f3f4f6; color:#1f2937; border-color:#d1d5db; }
+
+        .session-banner { max-width: 1300px; margin: 0 auto 20px auto; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 12px 20px; display: none; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .session-text { font-size: 13px; color: #065f46; font-weight: 600; }
+
+        .upload-zone { max-width: 1300px; margin: 0 auto 20px auto; background: var(--card-bg); border: 2px dashed #cbd5e1; border-radius: 16px; padding: 24px; text-align: center; transition: all 0.2s; cursor: pointer; position: relative; }
+        .upload-zone:hover, .upload-zone.dragover { border-color: var(--accent-blue); background: #f0f7ff; }
+        .upload-zone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+        .upload-icon { font-size: 28px; margin-bottom: 6px; }
+        .upload-title { font-size: 15px; font-weight: 600; color: #334155; }
+        .upload-sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+        .toolbar { max-width: 1300px; margin: 0 auto 16px auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .filter-group { display: flex; gap: 8px; flex-wrap: wrap; }
+        .filter-btn { background: var(--card-bg); border: 1px solid var(--border-color); padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; color: var(--text-muted); transition: all 0.15s; }
+        .filter-btn.active { background: #0f172a; color: #ffffff; border-color: #0f172a; }
+        .search-input { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border-color); font-size: 13px; width: 280px; outline: none; }
+        .toggle-past { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+        .grid { max-width: 1300px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 20px; }
+        .card { background: var(--card-bg); border-radius: 16px; border: 1px solid var(--border-color); box-shadow: 0 4px 6px -1px rgba(0,0,0,0.03); overflow: hidden; display: flex; flex-direction: column; }
+        .card.urgent { border-color: #fca5a5; box-shadow: 0 0 0 2px #fee2e2; }
+        .card-header { padding: 16px 22px; background: #f8fafc; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+        .tag-badge { background: #e2e8f0; color: #1e293b; font-weight: 700; font-size: 13px; padding: 4px 10px; border-radius: 6px; text-transform: uppercase; letter-spacing: 0.5px; display: inline-block; }
+        .team-badge { background: #f5f3ff; color: #6d28d9; font-weight: 600; font-size: 11px; padding: 3px 8px; border-radius: 6px; display: inline-block; margin-left: 6px; }
+        .urgent-badge { background: #fee2e2; color: #b91c1c; font-weight: 700; font-size: 11px; padding: 3px 8px; border-radius: 6px; display: inline-block; margin-left: 6px; }
+        .city-input { font-size: 18px; font-weight: 700; color: #0f172a; background: transparent; border: 1px solid transparent; padding: 2px 6px; border-radius: 6px; width: 240px; max-width: 100%; outline: none; transition: border 0.15s; }
+        .city-input:hover, .city-input:focus { border-color: #cbd5e1; background: #fff; }
+        .header-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+        .cu-status { font-size: 11px; color: var(--text-muted); }
+        .cu-status b { color: #334155; }
+
+        .status-select { padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; border: 1px solid var(--border-color); outline: none; cursor: pointer; }
+        .status-todo { background-color: #fef2f2; color: #dc2626; border-color: #fecaca; }
+        .status-eval { background-color: #fffbeb; color: #d97706; border-color: #fde68a; }
+        .status-done { background-color: #ecfdf5; color: #059669; border-color: #a7f3d0; }
+        .status-none { background-color: #f1f5f9; color: #64748b; border-color: #cbd5e1; }
+
+        .card-body { padding: 18px 22px; flex-grow: 1; display: flex; flex-direction: column; gap: 14px; }
+        .info-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; padding-bottom: 8px; border-bottom: 1px dashed #e2e8f0; gap: 10px; }
+        .info-label { color: var(--text-muted); font-weight: 500; white-space: nowrap; }
+        .info-val { font-weight: 600; color: #0f172a; text-align: right; }
+        .addr-row { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+        .addr-input { flex: 1; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border-color); font-size: 12px; outline: none; min-width: 0; }
+        .geo-pill { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 10px; white-space: nowrap; }
+        .geo-ok { background: #ecfdf5; color: #047857; }
+        .geo-city { background: #fffbeb; color: #b45309; }
+        .geo-wait { background: #f1f5f9; color: #64748b; }
+        .geo-fail { background: #fef2f2; color: #b91c1c; }
+        .pm-chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+        .pm-chip { background: #eff6ff; color: #2563eb; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 12px; }
+
+        .dates-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        @media (max-width: 500px) { .dates-grid { grid-template-columns: 1fr; } }
+        .date-adjuster { display: flex; align-items: center; justify-content: space-between; background: #f8fafc; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border-color); }
+        .date-box { display: flex; flex-direction: column; }
+        .date-box span { font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 600; }
+        .date-box strong { font-size: 14px; color: #0f172a; margin-top: 2px; }
+        .date-box em { font-size: 10px; color: var(--text-muted); font-style: normal; margin-top: 2px; }
+        .date-btn { background: #fff; border: 1px solid #cbd5e1; color: #334155; width: 28px; height: 28px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+        .date-btn:hover { background: #f1f5f9; }
+        .date-controls { display: flex; align-items: center; gap: 6px; }
+
+        .people-box { background: #f8fafc; border: 1px solid var(--border-color); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+        .people-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .people-title { font-size: 12px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.3px; }
+        .stepper { display: flex; align-items: center; gap: 6px; }
+        .stepper-label { font-size: 11px; color: var(--text-muted); font-weight: 600; margin-right: 2px; }
+        .stepper-btn { background: #ffffff; border: 1px solid #cbd5e1; width: 28px; height: 28px; border-radius: 8px; font-size: 15px; font-weight: 700; color: #1e293b; cursor: pointer; }
+        .stepper-val { font-size: 15px; font-weight: 800; color: #0f172a; min-width: 20px; text-align: center; }
+        .people-hint { font-size: 11px; color: var(--text-muted); }
+        .request-chip { display: inline-block; background: #fdf2f8; color: #be185d; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; margin: 2px 4px 2px 0; }
+
+        .financial-box { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 12px 14px; display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px; }
+        .fin-item { display: flex; flex-direction: column; gap: 4px; }
+        .fin-label { font-size: 11px; font-weight: 700; color: #065f46; text-transform: uppercase; }
+        .fin-input { padding: 6px 10px; border-radius: 6px; border: 1px solid #6ee7b7; font-size: 13px; font-weight: 600; color: #064e3b; outline: none; background: #ffffff; min-width: 0; }
+
+        .tasks-list { font-size: 12px; color: var(--text-muted); background: #f8fafc; padding: 10px 12px; border-radius: 8px; max-height: 90px; overflow-y: auto; line-height: 1.5; }
+        .tasks-list a { color: #2563eb; text-decoration: none; }
+        .special-req { font-size: 12px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 8px; padding: 8px 10px; }
+
+        .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: auto; }
+        .btn-link { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border-radius: 10px; font-size: 13px; font-weight: 700; text-decoration: none; color: white; transition: opacity 0.15s; text-align: center; }
+        .btn-link:hover { opacity: 0.92; }
+        .btn-link.disabled { opacity: 0.45; pointer-events: none; }
+        .btn-booking { background-color: var(--booking-blue); }
+        .btn-airbnb { background-color: var(--airbnb-red); }
+        .sub-links { display: flex; gap: 14px; justify-content: center; font-size: 12px; flex-wrap: wrap; }
+        .sub-links a { color: #2563eb; text-decoration: none; font-weight: 600; }
+
+        .notes-input { width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-color); font-size: 12px; outline: none; resize: vertical; min-height: 38px; font-family: inherit; }
+        .empty-state { grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: var(--text-muted); font-size: 15px; background: var(--card-bg); border-radius: 16px; border: 1px solid var(--border-color); }
+        .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; }
+        .toast.show { opacity: 1; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div>
+        <h1>🛫 Torre di Controllo Viaggi & Accomodation <span style="font-size:14px; background:#eff6ff; color:#2563eb; padding:2px 8px; border-radius:6px; font-weight:700;">v6.0</span></h1>
+        <p>Production Manager Dashboard &bull; Ricerca vicino al quartiere fieristico &bull; Booking for Business</p>
+    </div>
+    <div class="stats">
+        <div class="stat-box"><div class="stat-num" id="stat-total">0</div><div class="stat-label">Eventi</div></div>
+        <div class="stat-box"><div class="stat-num" id="stat-urgent" style="color:#b91c1c;">0</div><div class="stat-label">Urgenti</div></div>
+        <div class="stat-box"><div class="stat-num" id="stat-todo" style="color:#dc2626;">0</div><div class="stat-label">Da Cercare</div></div>
+        <div class="stat-box"><div class="stat-num" id="stat-eval" style="color:#d97706;">0</div><div class="stat-label">Valutazione</div></div>
+        <div class="stat-box"><div class="stat-num" id="stat-done" style="color:#059669;">0</div><div class="stat-label">Confermati</div></div>
+        <div class="stat-box" style="background:#ecfdf5; border-color:#a7f3d0;"><div class="stat-num" id="stat-budget" style="color:#059669;">€ 0</div><div class="stat-label">Totale Speso</div></div>
+    </div>
+</div>
+
+<div class="cloud-bar">
+    <div class="cloud-info">🛡️ <b>Sicurezza Dati:</b> le modifiche si salvano da sole in questo browser. Se chiudi senza aver esportato il backup JSON, il browser ti avvisa.</div>
+    <div class="cloud-actions">
+        <button class="btn-cloud warning" data-action="reset-session" title="Cancella il CSV salvato e ricomincia (costi e note restano)">🗑️ Reset Sessione</button>
+        <button class="btn-cloud" data-action="export-memory">💾 Esporta Memoria (.json)</button>
+        <a href="https://drive.google.com/drive/folders/1JPsyaQq2WHXHtF6Zo5MRVKmY6Q3ODLqB?usp=sharing" target="_blank" rel="noopener" class="btn-cloud grey">📁 Apri il mio Drive</a>
+        <button class="btn-cloud" data-action="import-memory">📂 Importa Memoria</button>
+        <input type="file" id="import-memory-file" style="display:none;" accept=".json">
+        <button class="btn-cloud primary" data-action="export-excel">📊 Esporta Report Spese Excel</button>
+    </div>
+</div>
+
+<div class="session-banner" id="session-banner">
+    <div class="session-text">⚡ <b>Sessione ripristinata</b> dall'ultimo export ClickUp<span id="session-date"></span>.</div>
+    <button class="btn-cloud" data-action="reload-csv" style="background:#059669; color:#fff; border:none;">🔄 Carica nuovo export da ClickUp</button>
+</div>
+
+<div class="upload-zone" id="drop-zone">
+    <input type="file" id="file-input" accept=".csv, .xlsx, .xls">
+    <div class="upload-icon">📁</div>
+    <div class="upload-title">Trascina qui il tuo export di ClickUp (CSV o Excel)</div>
+    <div class="upload-sub">oppure clicca per selezionarlo &bull; Il file viene memorizzato per le prossime aperture</div>
+</div>
+
+<div class="toolbar" id="toolbar" style="display:none;">
+    <div class="filter-group">
+        <button class="filter-btn active" data-filter="all">Tutti</button>
+        <button class="filter-btn" data-filter="urgent">⏰ Urgenti</button>
+        <button class="filter-btn" data-filter="todo">🔴 Da Cercare</button>
+        <button class="filter-btn" data-filter="eval">🟡 In Valutazione</button>
+        <button class="filter-btn" data-filter="done">🟢 Prenotati</button>
+        <button class="filter-btn" data-filter="none">⚪ Non Serve</button>
+    </div>
+    <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+        <label class="toggle-past"><input type="checkbox" id="show-past"> Mostra fiere passate</label>
+        <input type="text" class="search-input" id="search-input" placeholder="🔍 Cerca fiera, città, PM, team o struttura...">
+    </div>
+</div>
+
+<div class="grid" id="events-grid">
+    <div class="empty-state">Nessun dato caricato. Trascina il file CSV o Excel esportato da ClickUp nell'area in alto per iniziare!</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// =====================================================================
+//  CONFIGURAZIONE (regole standard modificabili qui)
+// =====================================================================
+const CONFIG = {
+    URGENT_DAYS: 30,               // fiere entro N giorni non ancora prenotate = urgenti
+    DEFAULT_CHECKIN_OFFSET: -4,    // regola di riserva: check-in = inizio fiera - 4 giorni
+    SETUP_CHECKIN_OFFSET: -1,      // con "Set up date"/"1st day ready": arrivo la sera prima
+    DEFAULT_CHECKOUT_OFFSET: 0,    // check-out = ultimo giorno (smontaggio o fine fiera)
+    AIRBNB_RADIUS_KM: 4,           // raggio dell'area mappa Airbnb attorno alla fiera
+    BOOKING_COUNTRY: 'IT',         // parametro obbligatorio per Booking for Business
+    CURRENCY: 'EUR'
+};
+
+// Quartieri fieristici noti (coordinate verificate su OpenStreetMap): usate se l'indirizzo non si trova
+const VENUES = [
+    { keys: ['dusseldorf','düsseldorf','duesseldorf'], name: 'Düsseldorf', lat: 51.2575, lng: 6.7407 },
+    { keys: ['frankfurt','francoforte'], name: 'Frankfurt', lat: 50.1118, lng: 8.6509 },
+    { keys: ['hannover','hanover'], name: 'Hannover', lat: 52.3246, lng: 9.8056 },
+    { keys: ['milano','milan','rho'], name: 'Milano', lat: 45.5186, lng: 9.0864 },
+    { keys: ['stuttgart','stoccarda'], name: 'Stuttgart', lat: 48.6936, lng: 9.1928 },
+    { keys: ['kassel'], name: 'Kassel', lat: 51.2880, lng: 9.4955 },
+    { keys: ['bologna'], name: 'Bologna', lat: 44.5112, lng: 11.3615 },
+    { keys: ['berlin','berlino'], name: 'Berlin', lat: 52.5012, lng: 13.2742 },
+    { keys: ['rimini'], name: 'Rimini', lat: 44.0720, lng: 12.5265 },
+    { keys: ['verona'], name: 'Verona', lat: 45.4177, lng: 10.9802 },
+    { keys: ['nuremberg','nürnberg','nurnberg','norimberga'], name: 'Nuremberg', lat: 49.4169, lng: 11.1152 },
+    { keys: ['paris','parigi','villepinte'], name: 'Paris', lat: 48.9702, lng: 2.5254 },
+    { keys: ['vienna','wien'], name: 'Vienna', lat: 48.2172, lng: 16.4086 },
+    { keys: ['pordenone'], name: 'Pordenone', lat: 45.9483, lng: 12.6566 },
+    { keys: ['montichiari'], name: 'Montichiari', lat: 45.4191, lng: 10.3765 },
+    { keys: ['parma'], name: 'Parma', lat: 44.8466, lng: 10.2903 },
+    { keys: ['munich','münchen','muenchen','monaco di baviera'], name: 'München', lat: 48.1364, lng: 11.6976 },
+    { keys: ['madrid','ifema'], name: 'Madrid', lat: 40.4664, lng: -3.6172 },
+    { keys: ['lyon','lione','eurexpo'], name: 'Lyon', lat: 45.7302, lng: 4.9513 },
+    { keys: ['barcelona','barcellona'], name: 'Barcelona', lat: 41.3567, lng: 2.1260 },
+    { keys: ['bolzano','bozen'], name: 'Bolzano', lat: 46.4728, lng: 11.3255 },
+    { keys: ['firenze','florence'], name: 'Firenze', lat: 43.7816, lng: 11.2489 },
+    { keys: ['vicenza','vicenzaoro'], name: 'Vicenza', lat: 45.5271, lng: 11.5049 },
+    { keys: ['genova','genoa'], name: 'Genova', lat: 44.3961, lng: 8.9442 },
+    { keys: ['köln','koln','koeln','cologne','colonia'], name: 'Köln', lat: 50.9483, lng: 6.9839 },
+    { keys: ['essen'], name: 'Essen', lat: 51.4237, lng: 6.9911 },
+    { keys: ['amsterdam'], name: 'Amsterdam', lat: 52.3412, lng: 4.8899 },
+    { keys: ['valencia','valència'], name: 'Valencia', lat: 39.5038, lng: -0.4284 }
+];
+// confronto per parola intera (evita che "essen" combaci con "Messen" o "essenze")
+const hasWord = (text, key) => new RegExp(`(^|[^a-zà-ÿ])${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-zà-ÿ]|$)`, 'i').test(text || '');
+
+// Mappa "Accomodation Status" di ClickUp -> stato della dashboard
+const CU_STATUS_MAP = {
+    'not required': 'none',
+    'booked & uploaded': 'done',
+    'already booked, same show&team': 'done',
+    'option reserved': 'eval',
+    'reserve option': 'eval',
+    'required': 'todo',
+    'ask technical team': 'todo',
+    'asked technical team': 'todo'
+};
+
+const LS = 'torre_viaggi_';
+const RAW_KEY = LS + 'last_csv_data';
+const RAW_DATE_KEY = LS + 'last_csv_date';
+const GEO_KEY = LS + 'geocache';
+
+let eventsData = [];
+let currentFilter = 'all';
+let currentSearch = '';
+let showPast = false;
+let hasUnsavedChanges = false;
+
+// =====================================================================
+//  UTILITÀ
+// =====================================================================
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2500); }
+
+function lsGet(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } }
+function lsSet(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { console.warn('localStorage pieno', e); return false; } }
+
+// Le date sono gestite come stringhe 'YYYY-MM-DD' (niente problemi di fuso orario)
+function toYMD(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function ymdToDate(s) { if (!s) return null; const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d, 12); }
+function addDays(s, n) { if (!s) return null; const d = ymdToDate(s); d.setDate(d.getDate() + n); return toYMD(d); }
+function daysBetween(a, b) { if (!a || !b) return null; return Math.round((ymdToDate(b) - ymdToDate(a)) / 86400000); }
+function todayYMD() { return toYMD(new Date()); }
+
+const MONTHS = { jan:0,january:0,gen:0,gennaio:0,feb:1,february:1,febbraio:1,mar:2,march:2,marzo:2,apr:3,april:3,aprile:3,may:4,mag:4,maggio:4,jun:5,june:5,giu:5,giugno:5,jul:6,july:6,lug:6,luglio:6,aug:7,august:7,ago:7,agosto:7,sep:8,sept:8,september:8,set:8,settembre:8,oct:9,october:9,ott:9,ottobre:9,nov:10,november:10,novembre:10,dec:11,december:11,dic:11,dicembre:11 };
+
+function parseDateStr(v) {
+    if (v === null || v === undefined || v === '') return null;
+    if (v instanceof Date) return isNaN(v) ? null : toYMD(v);
+    if (typeof v === 'number' || /^\d+(\.\d+)?$/.test(String(v).trim())) {
+        const n = Number(v);
+        if (n > 1e11) return toYMD(new Date(n));                       // timestamp ms (ClickUp)
+        if (n > 20000 && n < 80000) return toYMD(new Date(Math.round((n - 25569) * 86400000) + 43200000)); // seriale Excel
+        return null;
+    }
+    let s = String(v).trim().replace(/(\d+)(st|nd|rd|th)\b/gi, '$1');
+    let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    m = s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/);           // ClickUp esporta MM/DD/YYYY
+    if (m) { let a = +m[1], b = +m[2]; const mo = a > 12 ? b : a, dd = a > 12 ? a : b; return `${m[3]}-${String(mo).padStart(2,'0')}-${String(dd).padStart(2,'0')}`; }
+    m = s.toLowerCase().match(/([a-zà]+)\.?\s+(\d{1,2}),?\s+(\d{4})/);  // "January 23 2027"
+    if (m && MONTHS[m[1]] !== undefined) return `${m[3]}-${String(MONTHS[m[1]]+1).padStart(2,'0')}-${String(m[2]).padStart(2,'0')}`;
+    m = s.toLowerCase().match(/(\d{1,2})\s+([a-zà]+)\.?,?\s+(\d{4})/);  // "23 gennaio 2027"
+    if (m && MONTHS[m[2]] !== undefined) return `${m[3]}-${String(MONTHS[m[2]]+1).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`;
+    const d = new Date(s);
+    return isNaN(d) ? null : toYMD(d);
+}
+
+function formatDateDisplay(ymd) {
+    if (!ymd) return 'N/D';
+    const d = ymdToDate(ymd);
+    return `${['Dom','Lun','Mar','Mer','Gio','Ven','Sab'][d.getDay()]} ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
+}
+
+// Importi in formato italiano o inglese: "1.234,50" "1234.5" "450,00 €"
+function parseEuro(v) {
+    let s = String(v ?? '').replace(/[€\s]/g, '').replace(/[^0-9.,-]/g, '');
+    if (!s) return 0;
+    if (s.includes(',') && s.includes('.')) {
+        s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+    } else if (s.includes(',')) {
+        s = s.replace(',', '.');
+    } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+        s = s.replace(/\./g, '');
+    }
+    const n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+}
+const fmtEuro = n => `€ ${n.toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+
+// Legge una colonna dell'export ClickUp ignorando il suffisso "(tipo)" e maiuscole
+function makeColumnReader(sampleRow) {
+    const map = {};
+    Object.keys(sampleRow || {}).forEach(k => {
+        const base = k.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+        if (!(base in map)) map[base] = k;
+    });
+    return (row, ...names) => {
+        for (const n of names) {
+            const k = map[n.toLowerCase()];
+            if (k !== undefined && row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== '' && String(row[k]).trim().toLowerCase() !== 'nan') return row[k];
+        }
+        return '';
+    };
+}
+
+function cleanList(v) {
+    return String(v || '').replace(/[\[\]"]/g, '').split(',').map(s => s.trim()).filter(s => s && !['nan','none','null'].includes(s.toLowerCase()));
+}
+
+// "2 Single Hotel Rooms" -> {rooms:2, people:2}; "2 Double Hotel Room (single beds)" -> {rooms:2, people:4}; "1 Airbnb Room (3 People)" -> {rooms:1, people:3, airbnb}
+function parseRequest(label) {
+    const s = label.toLowerCase();
+    const n = parseInt(s, 10) || 1;
+    if (s.includes('airbnb')) { const p = s.match(/\((\d+)\s*(person|people)/); return { rooms: n, people: p ? +p[1] : n, airbnb: true }; }
+    if (s.includes('double')) return { rooms: n, people: n * 2 };
+    if (s.includes('single')) return { rooms: n, people: n };
+    return null;
+}
+
+function cityFrom(text) {
+    const t = (text || '').toLowerCase();
+    const v = VENUES.find(v => v.keys.some(k => hasWord(t, k)));
+    return v ? v.name : '';
+}
+
+// =====================================================================
+//  GEOCODIFICA (OpenStreetMap Nominatim, gratuito, 1 richiesta/secondo, risultati in cache)
+// =====================================================================
+const geoCache = lsGet(GEO_KEY, {});
+const geoQueue = [];
+let geoBusy = false;
+
+function addressVariants(a) {
+    a = a.replace(/\.\s*$/, '').replace(/\s+/g, ' ').trim();
+    const parts = a.split(',').map(s => s.trim()).filter(Boolean);
+    const v = [a];
+    if (parts.length > 2) v.push(parts.slice(1).join(', '));                     // senza il nome del padiglione
+    v.push(parts.slice(parts.length > 2 ? 1 : 0).join(', ').replace(/\b\d{4,5}\b/g, '').replace(/\s+,/g, ',').replace(/\s+/g, ' ')); // senza CAP
+    return [...new Set(v)];
+}
+
+const normAddr = a => String(a || '').replace(/[.\s]+$/, '').replace(/\s+/g, ' ').trim();
+
+function requestGeo(item) {
+    const addr = normAddr(item.address);
+    if (!addr) { applyVenueFallback(item); return; }
+    const cached = geoCache[addr];
+    if (cached) { item.geo = cached; return; }
+    item.geo = { state: 'wait' };
+    geoQueue.push(item);
+    runGeoQueue();
+}
+
+function applyVenueFallback(item) {
+    const v = VENUES.find(v => v.name === item.city) || VENUES.find(v => v.keys.some(k => hasWord(`${item.address} ${item.city}`, k)));
+    item.geo = v ? { state: 'city', lat: v.lat, lng: v.lng } : { state: 'fail' };
+}
+
+async function runGeoQueue() {
+    if (geoBusy) return;
+    geoBusy = true;
+    while (geoQueue.length) {
+        const item = geoQueue.shift();
+        const addr = normAddr(item.address);
+        if (geoCache[addr]) { item.geo = geoCache[addr]; refreshLinks(item); continue; }
+        let found = null;
+        for (const q of addressVariants(addr)) {
+            try {
+                const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(q), { headers: { 'Accept-Language': 'it' } });
+                const j = await r.json();
+                await new Promise(r => setTimeout(r, 1100));
+                if (j[0]) { found = { state: 'ok', lat: +(+j[0].lat).toFixed(5), lng: +(+j[0].lon).toFixed(5) }; break; }
+            } catch (e) { console.warn('[geo] offline o bloccato', e); break; }
+        }
+        if (found) { geoCache[addr] = found; lsSet(GEO_KEY, geoCache); item.geo = found; }
+        else applyVenueFallback(item);
+        // stesso indirizzo usato da altre card
+        eventsData.filter(e => e !== item && normAddr(e.address) === addr).forEach(e => { e.geo = item.geo; refreshLinks(e); });
+        refreshLinks(item);
+    }
+    geoBusy = false;
+}
+
+// =====================================================================
+//  LINK DI RICERCA
+// =====================================================================
+function bookingUrl(item) {
+    if (!item.geo || item.geo.lat === undefined) return null;
+    const p = new URLSearchParams({
+        destinationType: 'GeoCode',
+        searchLocation: item.address || item.city,
+        checkinDate: item.checkIn, checkoutDate: item.checkOut,
+        roomCount: item.rooms, adultCount: Math.max(item.adults, item.rooms),
+        travellingForWork: 'true',
+        latitude: item.geo.lat, longitude: item.geo.lng,
+        guestAccountCountryCode: CONFIG.BOOKING_COUNTRY, guestCurrency: CONFIG.CURRENCY
+    });
+    return `https://app.business.booking.com/xapp/it/stay/search-results?${p}`;
+}
+
+function airbnbUrl(item) {
+    const p = new URLSearchParams({ checkin: item.checkIn, checkout: item.checkOut, adults: item.adults });
+    let place = item.city || 'Fiera';
+    if (item.geo && item.geo.lat !== undefined) {
+        const dLat = CONFIG.AIRBNB_RADIUS_KM / 111, dLng = CONFIG.AIRBNB_RADIUS_KM / (111 * Math.cos(item.geo.lat * Math.PI / 180));
+        p.set('search_by_map', 'true'); p.set('search_type', 'user_map_move');
+        p.set('ne_lat', (item.geo.lat + dLat).toFixed(4)); p.set('ne_lng', (item.geo.lng + dLng).toFixed(4));
+        p.set('sw_lat', (item.geo.lat - dLat).toFixed(4)); p.set('sw_lng', (item.geo.lng - dLng).toFixed(4));
+        p.set('zoom_level', '13');
+        place = item.address.split(',')[0] || place;
+    } else if (item.address) {
+        place = item.address;
+    }
+    if (item.rooms > 1 && item.adults >= item.rooms) p.set('min_bedrooms', item.rooms);
+    return `https://www.airbnb.it/s/${encodeURIComponent(place)}/homes?${p}`;
+}
+
+function mapsUrl(item) {
+    const q = item.geo && item.geo.lat !== undefined ? `${item.geo.lat},${item.geo.lng}` : (item.address || item.city);
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+}
+
+function geoPill(item) {
+    const g = item.geo || {};
+    if (g.state === 'ok') return '<span class="geo-pill geo-ok" title="Ricerca centrata sull\'indirizzo della fiera">📍 Indirizzo trovato</span>';
+    if (g.state === 'city') return '<span class="geo-pill geo-city" title="Indirizzo non trovato: uso il quartiere fieristico noto della città">📍 Fiera della città</span>';
+    if (g.state === 'wait') return '<span class="geo-pill geo-wait">⏳ Localizzo…</span>';
+    return '<span class="geo-pill geo-fail" title="Correggi l\'indirizzo per abilitare Booking">⚠️ Indirizzo non trovato</span>';
+}
+
+// aggiorna solo i link della card, senza ridisegnare (non si perde il focus mentre scrivi)
+function refreshLinks(item) {
+    const card = document.querySelector(`.card[data-id="${CSS.escape(item.id)}"]`);
+    if (!card) return;
+    const b = card.querySelector('.btn-booking'), a = card.querySelector('.btn-airbnb');
+    const bu = bookingUrl(item);
+    b.href = bu || '#'; b.classList.toggle('disabled', !bu);
+    a.href = airbnbUrl(item);
+    card.querySelector('.maps-link').href = mapsUrl(item);
+    card.querySelector('.geo-slot').innerHTML = geoPill(item);
+}
+
+// =====================================================================
+//  CARICAMENTO FILE
+// =====================================================================
+$('file-input').addEventListener('change', e => { if (e.target.files[0]) processFile(e.target.files[0]); e.target.value = ''; });
+const dropZone = $('drop-zone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragover'); if (e.dataTransfer.files.length) processFile(e.dataTransfer.files[0]); });
+
+function processFile(file) {
+    const name = file.name.toLowerCase();
+    if (name.endsWith('.csv')) {
+        Papa.parse(file, { header: true, skipEmptyLines: true, complete: r => loadRows(r.data, true) });
+    } else if (name.endsWith('.xlsx') || name.endsWith('.xls')) {
+        const reader = new FileReader();
+        reader.onload = e => {
+            const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array', cellDates: true });
+            loadRows(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { raw: true }), true);
+        };
+        reader.readAsArrayBuffer(file);
+    } else {
+        alert('Formato non supportato. Usa un file CSV o Excel (.xlsx).');
+    }
+}
+
+// Tiene solo le colonne utili (il CSV completo di ClickUp riempie subito la memoria del browser)
+const WANTED = ['task name','name','task id','id','status','tags','event start date','start date','event end date','due date','1st day ready','set up date','dismantling date',
+    'chek in 1','chek out 1','chek in 2','chek out 2','event address','hall & stand','technical team','accomodation status','accomodation request 1','accomodation request 2',
+    'special accomodation requests','project manager','assignee','assignees'];
+function slimRows(rows) {
+    return rows.map(r => {
+        const o = {};
+        for (const k in r) { const base = k.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase(); if (WANTED.includes(base)) o[k] = r[k] instanceof Date ? toYMD(r[k]) : r[k]; }
+        return o;
+    });
+}
+
+function loadRows(rows, fresh) {
+    if (fresh) {
+        const slim = slimRows(rows);
+        if (lsSet(RAW_KEY, slim)) lsSet(RAW_DATE_KEY, new Date().toISOString());
+        rows = slim;
+    }
+    const d = lsGet(RAW_DATE_KEY, null);
+    $('session-date').textContent = d ? ` del ${new Date(d).toLocaleString('it-IT', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}` : '';
+    $('session-banner').style.display = 'flex';
+    $('drop-zone').style.display = 'none';
+    parseClickUpData(rows);
+    if (fresh) toast(`Caricati ${eventsData.length} gruppi da ${rows.length} lavori`);
+}
+
+// =====================================================================
+//  ACCORPAMENTO LAVORI -> SOGGIORNI
+// =====================================================================
+function cuStatusRank(s) { return ['todo','eval','done','none'].indexOf(s); }
+
+function parseClickUpData(rows) {
+    const col = makeColumnReader(rows[0]);
+    const groups = {};
+
+    rows.forEach(row => {
+        const taskName = String(col(row, 'Task Name', 'Name') || '').trim();
+        if (!taskName) return;
+        if (/^(closed|archived)$/i.test(String(col(row, 'Status')))) return;
+
+        const tag = (cleanList(col(row, 'Tags'))[0] || '').toLowerCase();
+        const start = parseDateStr(col(row, 'Event start date', 'Start Date'));
+        const end = parseDateStr(col(row, 'Event end date', 'Due Date'));
+        const setup = parseDateStr(col(row, 'Set up date')) || parseDateStr(col(row, '1st day ready'));
+        const dism = parseDateStr(col(row, 'Dismantling date'));
+        const team = String(col(row, 'Technical Team') || '').trim();
+        const address = String(col(row, 'Event Address') || '').trim();
+
+        // Stessa fiera + stesso mese + stessa squadra tecnica = un solo soggiorno.
+        // Senza tag non accorpo (evita di unire lavori diversi).
+        const ym = start ? start.slice(0, 7) : 'no-date';
+        const key = `${tag || 'notag:' + taskName.toLowerCase()}__${ym}__${team.toLowerCase()}`;
+
+        if (!groups[key]) groups[key] = { id: key, tag: (tag || 'senza tag').toUpperCase(), team, address: '', start: null, end: null, setup: null, dism: null,
+            cuIn: null, cuOut: null, cuIn2: null, cuOut2: null, cuStatuses: new Set(), requests: new Set(), requests2: new Set(), special: new Set(), halls: new Set(),
+            tasks: [], pms: new Set(), firstTaskName: taskName };
+        const g = groups[key];
+
+        const id = String(col(row, 'Task ID', 'ID') || '').trim();
+        g.tasks.push({ name: taskName, id });
+        if (address && !g.address) g.address = address;
+        const minD = (a, b) => !a ? b : (!b ? a : (b < a ? b : a));
+        const maxD = (a, b) => !a ? b : (!b ? a : (b > a ? b : a));
+        g.start = minD(g.start, start); g.end = maxD(g.end, end);
+        g.setup = minD(g.setup, setup); g.dism = maxD(g.dism, dism);
+        g.cuIn = minD(g.cuIn, parseDateStr(col(row, 'Chek in 1'))); g.cuOut = maxD(g.cuOut, parseDateStr(col(row, 'Chek out 1')));
+        g.cuIn2 = minD(g.cuIn2, parseDateStr(col(row, 'Chek in 2'))); g.cuOut2 = maxD(g.cuOut2, parseDateStr(col(row, 'Chek out 2')));
+        const cs = String(col(row, 'Accomodation Status') || '').trim(); if (cs) g.cuStatuses.add(cs);
+        cleanList(col(row, 'Accomodation Request 1')).forEach(r => g.requests.add(r));
+        cleanList(col(row, 'Accomodation Request 2')).forEach(r => g.requests2.add(r));
+        const sp = String(col(row, 'Special Accomodation Requests') || '').trim(); if (sp) g.special.add(sp);
+        const hall = String(col(row, 'Hall & Stand') || '').trim(); if (hall) g.halls.add(hall);
+        cleanList(col(row, 'Project manager', 'Assignee', 'Assignees')).forEach(p => g.pms.add(p));
+    });
+
+    eventsData = Object.values(groups).map(g => buildItem(g));
+    eventsData.sort((a, b) => (a.eventStart || '9999').localeCompare(b.eventStart || '9999'));
+    $('toolbar').style.display = 'flex';
+    eventsData.forEach(requestGeo);
+    renderGrid();
+}
+
+// Migra i salvataggi della v5 (chiave "tag__anno-mese0", date in formato ISO) alla nuova chiave
+function loadSaved(g) {
+    let saved = localStorage.getItem(LS + g.id) ? lsGet(LS + g.id, {}) : null;
+    if (!saved && g.start && !g.tag.startsWith('SENZA')) {
+        const legacyKey = `${LS}${g.tag.toLowerCase()}__${+g.start.slice(0, 4)}-${+g.start.slice(5, 7) - 1}`;
+        const legacy = lsGet(legacyKey, null);
+        if (legacy && (!legacy.__migratedTo || legacy.__migratedTo === g.id)) {
+            legacy.__migratedTo = g.id; lsSet(legacyKey, legacy);   // una sola card eredita costi e note
+            saved = {};
+            ['city','adults','status','cost','hotelName','notes'].forEach(k => { if (legacy[k]) saved[k] = legacy[k]; });
+            ['checkIn','checkOut'].forEach(k => { if (legacy[k]) { const d = new Date(legacy[k]); if (!isNaN(d)) saved[k] = toYMD(d); } });
+            lsSet(LS + g.id, saved);
+        }
+    }
+    saved = saved || {};
+    ['checkIn','checkOut'].forEach(k => { if (saved[k] && saved[k].includes('T')) { const d = new Date(saved[k]); saved[k] = isNaN(d) ? undefined : toYMD(d); } });
+    return saved;
+}
+
+function buildItem(g) {
+    const saved = loadSaved(g);
+
+    // Date proposte: ClickUp (Chek in/out) > montaggio/smontaggio > regola standard
+    let inDate, inSrc, outDate, outSrc;
+    if (g.cuIn) { inDate = g.cuIn; inSrc = 'da ClickUp'; }
+    else if (g.setup) { inDate = addDays(g.setup, CONFIG.SETUP_CHECKIN_OFFSET); inSrc = 'sera prima del montaggio'; }
+    else if (g.start) { inDate = addDays(g.start, CONFIG.DEFAULT_CHECKIN_OFFSET); inSrc = `regola ${CONFIG.DEFAULT_CHECKIN_OFFSET} gg da inizio fiera`; }
+    if (g.cuOut) { outDate = g.cuOut; outSrc = 'da ClickUp'; }
+    else if (g.dism) { outDate = addDays(g.dism, CONFIG.DEFAULT_CHECKOUT_OFFSET); outSrc = 'giorno di smontaggio'; }
+    else if (g.end || g.start) { outDate = addDays(g.end || g.start, CONFIG.DEFAULT_CHECKOUT_OFFSET); outSrc = 'fine fiera'; }
+
+    // Persone e camere: dalla "Accomodation Request 1" di ClickUp se c'è
+    let rooms = 0, people = 0, preferAirbnb = false;
+    g.requests.forEach(r => { const p = parseRequest(r); if (p) { rooms += p.rooms; people += p.people; preferAirbnb = preferAirbnb || !!p.airbnb; } });
+    const pms = [...g.pms];
+    if (!people) { people = Math.max(1, pms.length); rooms = people; }
+
+    // Stato: quello di ClickUp (il meno avanzato tra i lavori accorpati), salvo modifica manuale
+    const cuMapped = [...g.cuStatuses].map(s => CU_STATUS_MAP[s.toLowerCase()]).filter(Boolean);
+    const cuStatus = cuMapped.length ? cuMapped.sort((a, b) => cuStatusRank(a) - cuStatusRank(b))[0] : null;
+
+    const city = saved.city || cityFrom(`${g.address} ${g.firstTaskName}`) || (g.address.split(',').slice(-2, -1)[0] || '').replace(/\d+/g, '').trim() || 'Città da definire';
+
+    return {
+        id: g.id, tag: g.tag, team: g.team,
+        address: saved.address ?? g.address, cuAddress: g.address,
+        city, eventStart: g.start, eventEnd: g.end, setup: g.setup, dism: g.dism,
+        checkIn: saved.checkIn || inDate || todayYMD(), checkOut: saved.checkOut || outDate || addDays(inDate || todayYMD(), 1),
+        inSrc: saved.checkIn ? 'modificato a mano' : inSrc || 'nessuna data', outSrc: saved.checkOut ? 'modificato a mano' : outSrc || 'nessuna data',
+        adults: saved.adults || people, rooms: saved.rooms || rooms || people, peopleSrc: g.requests.size ? 'ClickUp' : 'n. PM',
+        preferAirbnb, requests: [...g.requests], requests2: [...g.requests2], cuIn2: g.cuIn2, cuOut2: g.cuOut2,
+        special: [...g.special], halls: [...g.halls], cuStatusLabels: [...g.cuStatuses], cuStatus,
+        status: saved.status || cuStatus || 'todo', statusManual: !!saved.status,
+        cost: saved.cost || '', hotelName: saved.hotelName || '', notes: saved.notes || '',
+        pms, tasks: g.tasks, geo: null
+    };
+}
+
+// salva solo ciò che hai cambiato a mano (così i nuovi dati di ClickUp non vengono coperti)
+function saveData(item, fields) {
+    const saved = lsGet(LS + item.id, {});
+    fields.forEach(f => { saved[f] = item[f]; });
+    lsSet(LS + item.id, saved);
+    hasUnsavedChanges = true;
+}
+
+// =====================================================================
+//  AZIONI SULLE CARD (event delegation: niente codice nei nomi delle fiere)
+// =====================================================================
+const findItem = el => { const c = el.closest('.card'); return c ? eventsData.find(e => e.id === c.dataset.id) : null; };
+
+$('events-grid').addEventListener('click', e => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    e.preventDefault();
+    const item = findItem(btn); if (!item) return;
+    const act = btn.dataset.act, d = +btn.dataset.d || 0;
+    if (act === 'in') { const n = addDays(item.checkIn, d); if (n < item.checkOut) { item.checkIn = n; item.inSrc = 'modificato a mano'; saveData(item, ['checkIn']); } }
+    else if (act === 'out') { const n = addDays(item.checkOut, d); if (n > item.checkIn) { item.checkOut = n; item.outSrc = 'modificato a mano'; saveData(item, ['checkOut']); } }
+    else if (act === 'adults') { item.adults = Math.max(1, Math.min(30, item.adults + d)); if (item.rooms > item.adults) item.rooms = item.adults; saveData(item, ['adults','rooms']); }
+    else if (act === 'rooms') { item.rooms = Math.max(1, Math.min(item.adults, item.rooms + d)); saveData(item, ['rooms']); }
+    else if (act === 'reset-dates') {
+        const s = lsGet(LS + item.id, {}); delete s.checkIn; delete s.checkOut; lsSet(LS + item.id, s);
+        reparseFromStorage(); return;
+    } else return;
+    renderCard(item);
+    updateStats();
+});
+
+$('events-grid').addEventListener('change', e => {
+    const item = findItem(e.target); if (!item) return;
+    const f = e.target.dataset.field;
+    if (f === 'status') { item.status = e.target.value; item.statusManual = true; saveData(item, ['status']); renderCard(item); updateStats(); }
+    else if (f === 'city') { item.city = e.target.value.trim(); saveData(item, ['city']); if (!item.address) { applyVenueFallback(item); } refreshLinks(item); }
+    else if (f === 'address') { item.address = e.target.value.trim(); saveData(item, ['address']); requestGeo(item); refreshLinks(item); }
+});
+
+$('events-grid').addEventListener('input', e => {
+    const item = findItem(e.target); if (!item) return;
+    const f = e.target.dataset.field;
+    if (['cost','hotelName','notes'].includes(f)) { item[f] = e.target.value; saveData(item, [f]); if (f === 'cost') updateStats(); }
+});
+
+// =====================================================================
+//  BARRA STRUMENTI
+// =====================================================================
+document.querySelectorAll('.filter-btn').forEach(b => b.addEventListener('click', () => {
+    currentFilter = b.dataset.filter;
+    document.querySelectorAll('.filter-btn').forEach(x => x.classList.toggle('active', x === b));
+    renderGrid();
+}));
+$('search-input').addEventListener('input', e => { currentSearch = e.target.value.toLowerCase(); renderGrid(); });
+$('show-past').addEventListener('change', e => { showPast = e.target.checked; renderGrid(); });
+
+document.querySelector('.cloud-bar').addEventListener('click', e => {
+    const a = e.target.closest('[data-action]'); if (!a) return;
+    ({ 'reset-session': forceClearSession, 'export-memory': exportMemory, 'import-memory': () => $('import-memory-file').click(), 'export-excel': exportExcelReport })[a.dataset.action]?.();
+});
+$('session-banner').addEventListener('click', e => { if (e.target.closest('[data-action="reload-csv"]')) $('file-input').click(); });
+$('import-memory-file').addEventListener('change', importMemory);
+
+function forceClearSession() {
+    if (confirm('Ripristinare la schermata iniziale? Costi, note e modifiche restano salvati: verrà solo chiesto di ricaricare il file ClickUp.')) {
+        localStorage.removeItem(RAW_KEY); localStorage.removeItem(RAW_DATE_KEY); location.reload();
+    }
+}
+
+function reparseFromStorage() { const raw = lsGet(RAW_KEY, null); if (raw) parseClickUpData(raw); }
+
+// =====================================================================
+//  STATISTICHE
+// =====================================================================
+function isUrgent(item) {
+    if (item.status === 'done' || item.status === 'none') return false;
+    const ref = item.checkIn || item.eventStart;
+    const dd = daysBetween(todayYMD(), ref);
+    return dd !== null && dd >= 0 && dd <= CONFIG.URGENT_DAYS;
+}
+function isPast(item) { return (item.checkOut || item.eventEnd || '9999') < todayYMD(); }
+
+function updateStats() {
+    const visible = eventsData.filter(e => showPast || !isPast(e));
+    $('stat-total').innerText = visible.length;
+    $('stat-urgent').innerText = visible.filter(isUrgent).length;
+    ['todo','eval','done'].forEach(s => $('stat-' + s).innerText = visible.filter(e => e.status === s).length);
+    $('stat-budget').innerText = fmtEuro(eventsData.reduce((t, e) => t + parseEuro(e.cost), 0));
+}
+
+// =====================================================================
+//  BACKUP / IMPORT / EXCEL
+// =====================================================================
+function exportMemory() {
+    const memory = {};
+    for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k.startsWith(LS) && ![RAW_KEY, RAW_DATE_KEY].includes(k)) memory[k] = localStorage.getItem(k);
+    }
+    const blob = new Blob([JSON.stringify(memory, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Backup_Torre_Viaggi_${todayYMD()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    hasUnsavedChanges = false;
+}
+
+function importMemory(event) {
+    const file = event.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+        try {
+            const memory = JSON.parse(e.target.result);
+            let count = 0;
+            for (const k in memory) if (k.startsWith(LS)) { localStorage.setItem(k, memory[k]); count++; }
+            hasUnsavedChanges = false;
+            reparseFromStorage();        // riapplica TUTTO (date, persone, camere, indirizzi, stati)
+            toast(`Importati ${count} salvataggi`);
+        } catch (err) { alert('Errore nella lettura del backup: ' + err.message); }
+        event.target.value = '';
+    };
+    reader.readAsText(file);
+}
+
+const STATUS_LABEL = { todo: 'Da Cercare', eval: 'In Valutazione', done: 'CONFERMATO', none: 'Non serve' };
+
+function exportExcelReport() {
+    if (!eventsData.length) { alert('Nessun dato da esportare. Carica prima un file ClickUp.'); return; }
+    const rows = eventsData.map(item => ({
+        'Tag Fiera': item.tag, 'Squadra tecnica': item.team, 'Città': item.city, 'Indirizzo fiera': item.address,
+        'Stato Prenotazione': STATUS_LABEL[item.status], 'Stato su ClickUp': item.cuStatusLabels.join(', '),
+        'Struttura Prenotata': item.hotelName || '-', 'Costo (€)': parseEuro(item.cost),
+        'Check-in': formatDateDisplay(item.checkIn), 'Check-out': formatDateDisplay(item.checkOut), 'Notti': daysBetween(item.checkIn, item.checkOut),
+        'Persone': item.adults, 'Camere': item.rooms, 'Richiesta ClickUp': item.requests.join(', '),
+        'Project Managers': item.pms.join(', '), 'Note / Rif. Ordine': item.notes,
+        'Lavori Accorpati': item.tasks.map(t => t.name).join(' | ')
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = Object.keys(rows[0]).map(k => ({ wch: Math.min(45, Math.max(10, k.length + 2)) }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Report Spese Accomodation');
+    XLSX.writeFile(wb, `Report_Spese_Viaggi_${todayYMD()}.xlsx`);
+}
+
+// =====================================================================
+//  DISEGNO
+// =====================================================================
+function cardHtml(item) {
+    const nights = daysBetween(item.checkIn, item.checkOut);
+    const days = daysBetween(todayYMD(), item.checkIn);
+    const urgent = isUrgent(item);
+    const statusClass = 'status-' + item.status;
+    const pmsHtml = item.pms.length ? item.pms.map(pm => `<span class="pm-chip">${esc(pm)}</span>`).join('') : '<span class="pm-chip" style="background:#f1f5f9;color:#64748b;">Nessun PM</span>';
+    const bu = bookingUrl(item);
+
+    let hint;
+    if (item.preferAirbnb) hint = '💡 ClickUp chiede <b>Airbnb</b>: usa il tasto rosso.';
+    else if (item.adults === 1) hint = '💡 1 persona: camera singola su Booking.';
+    else if (item.adults <= 3) hint = `💡 ${item.adults} persone: ${item.rooms} camer${item.rooms === 1 ? 'a' : 'e'} su Booking, oppure appartamento su Airbnb.`;
+    else hint = `💡 Gruppo di ${item.adults}: casa intera su Airbnb spesso conviene.`;
+
+    const taskLinks = item.tasks.map(t => t.id ? `&bull; <a href="https://app.clickup.com/t/${encodeURIComponent(t.id)}" target="_blank" rel="noopener">${esc(t.name)}</a>` : `&bull; ${esc(t.name)}`).join('<br>');
+    const cuMismatch = item.statusManual && item.cuStatus && item.cuStatus !== item.status;
+
+    return `
+    <div class="card ${urgent ? 'urgent' : ''}" data-id="${esc(item.id)}">
+        <div class="card-header">
+            <div>
+                <span class="tag-badge">📌 ${esc(item.tag)}</span>${item.team ? `<span class="team-badge">🔧 ${esc(item.team)}</span>` : ''}${urgent ? `<span class="urgent-badge">⏰ tra ${days} gg</span>` : ''}
+                <div style="margin-top:6px;"><input type="text" class="city-input" value="${esc(item.city)}" data-field="city" title="Clicca per modificare la città"></div>
+            </div>
+            <div class="header-right">
+                <select class="status-select ${statusClass}" data-field="status">
+                    <option value="todo" ${item.status === 'todo' ? 'selected' : ''}>🔴 Da Cercare</option>
+                    <option value="eval" ${item.status === 'eval' ? 'selected' : ''}>🟡 In Valutazione</option>
+                    <option value="done" ${item.status === 'done' ? 'selected' : ''}>🟢 Prenotato e Confermato</option>
+                    <option value="none" ${item.status === 'none' ? 'selected' : ''}>⚪ Non Serve Hotel</option>
+                </select>
+                ${item.cuStatusLabels.length ? `<span class="cu-status">ClickUp: <b>${esc(item.cuStatusLabels.join(', '))}</b>${cuMismatch ? ' ⚠️ da aggiornare' : ''}</span>` : ''}
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="info-row"><span class="info-label">📅 Fiera:</span><span class="info-val">${formatDateDisplay(item.eventStart)} ➔ ${formatDateDisplay(item.eventEnd)}</span></div>
+            ${item.setup || item.dism ? `<div class="info-row"><span class="info-label">🔨 Montaggio / Smontaggio:</span><span class="info-val">${formatDateDisplay(item.setup)} / ${formatDateDisplay(item.dism)}</span></div>` : ''}
+            <div class="info-row"><span class="info-label">👔 PM:</span><div class="pm-chips">${pmsHtml}</div></div>
+            <div class="addr-row">
+                <input type="text" class="addr-input" data-field="address" value="${esc(item.address)}" placeholder="Indirizzo della fiera (da ClickUp)" title="Modifica se la ricerca non è centrata bene">
+                <span class="geo-slot">${geoPill(item)}</span>
+            </div>
+            ${item.halls.length ? `<div style="font-size:12px;color:var(--text-muted);">🏛️ ${esc(item.halls.join(' · '))}</div>` : ''}
+
+            <div class="dates-grid">
+                <div class="date-adjuster">
+                    <div class="date-box"><span>🛏️ Check-in</span><strong>${formatDateDisplay(item.checkIn)}</strong><em>${esc(item.inSrc)}</em></div>
+                    <div class="date-controls"><button class="date-btn" data-act="in" data-d="-1">-</button><button class="date-btn" data-act="in" data-d="1">+</button></div>
+                </div>
+                <div class="date-adjuster">
+                    <div class="date-box"><span>🛫 Check-out · ${nights} nott${nights === 1 ? 'e' : 'i'}</span><strong>${formatDateDisplay(item.checkOut)}</strong><em>${esc(item.outSrc)}</em></div>
+                    <div class="date-controls"><button class="date-btn" data-act="out" data-d="-1">-</button><button class="date-btn" data-act="out" data-d="1">+</button></div>
+                </div>
+            </div>
+            ${item.inSrc === 'modificato a mano' || item.outSrc === 'modificato a mano' ? '<div style="font-size:11px;text-align:right;"><a href="#" data-act="reset-dates" style="color:#64748b;">↺ torna alle date proposte</a></div>' : ''}
+            ${item.cuIn2 ? `<div class="special-req">🔁 Secondo soggiorno su ClickUp: ${formatDateDisplay(item.cuIn2)} ➔ ${formatDateDisplay(item.cuOut2)} ${item.requests2.length ? '(' + esc(item.requests2.join(', ')) + ')' : ''}</div>` : ''}
+
+            <div class="people-box">
+                <div class="people-header">
+                    <span class="people-title">👥 Team</span>
+                    <div style="display:flex; gap:14px; flex-wrap:wrap;">
+                        <div class="stepper"><span class="stepper-label">Persone</span><button class="stepper-btn" data-act="adults" data-d="-1">-</button><span class="stepper-val">${item.adults}</span><button class="stepper-btn" data-act="adults" data-d="1">+</button></div>
+                        <div class="stepper"><span class="stepper-label">Camere</span><button class="stepper-btn" data-act="rooms" data-d="-1">-</button><span class="stepper-val">${item.rooms}</span><button class="stepper-btn" data-act="rooms" data-d="1">+</button></div>
+                    </div>
+                </div>
+                ${item.requests.length ? `<div>${item.requests.map(r => `<span class="request-chip">${esc(r)}</span>`).join('')}</div>` : `<div class="people-hint">Nessuna "Accomodation Request" su ClickUp: persone stimate dal numero di PM.</div>`}
+                <div class="people-hint">${hint}</div>
+            </div>
+            ${item.special.length ? `<div class="special-req">⭐ ${esc(item.special.join(' · '))}</div>` : ''}
+
+            <div class="financial-box">
+                <div class="fin-item"><span class="fin-label">💰 Costo Totale (€)</span><input type="text" inputmode="decimal" class="fin-input" placeholder="es. 450,00" value="${esc(item.cost)}" data-field="cost"></div>
+                <div class="fin-item"><span class="fin-label">🏨 Struttura / Esito</span><input type="text" class="fin-input" placeholder="es. B&B Centro / Apt Airbnb via Roma" value="${esc(item.hotelName)}" data-field="hotelName"></div>
+            </div>
+
+            <div class="tasks-list"><strong>Lavori accorpati (${item.tasks.length}):</strong><br>${taskLinks}</div>
+
+            <div class="actions">
+                <a href="${esc(bu || '#')}" target="_blank" rel="noopener" class="btn-link btn-booking ${bu ? '' : 'disabled'}">🏨 Booking Business (${item.adults}p · ${item.rooms}c) &rarr;</a>
+                <a href="${esc(airbnbUrl(item))}" target="_blank" rel="noopener" class="btn-link btn-airbnb">🏠 Airbnb vicino fiera (${item.adults}) &rarr;</a>
+            </div>
+            <div class="sub-links"><a class="maps-link" href="${esc(mapsUrl(item))}" target="_blank" rel="noopener">🗺️ Vedi la fiera su Google Maps</a></div>
+
+            <textarea class="notes-input" data-field="notes" placeholder="📝 Note, codice prenotazione o dettagli per il team...">${esc(item.notes)}</textarea>
+        </div>
+    </div>`;
+}
+
+function renderCard(item) {
+    const old = document.querySelector(`.card[data-id="${CSS.escape(item.id)}"]`);
+    if (!old) return renderGrid();
+    old.outerHTML = cardHtml(item);
+}
+
+function renderGrid() {
+    updateStats();
+    const grid = $('events-grid');
+    if (!eventsData.length) return;
+    const filtered = eventsData.filter(item => {
+        if (!showPast && isPast(item)) return false;
+        const okStatus = currentFilter === 'all' || (currentFilter === 'urgent' ? isUrgent(item) : item.status === currentFilter);
+        const hay = [item.tag, item.city, item.address, item.hotelName, item.team, item.pms.join(' '), item.tasks.map(t => t.name).join(' ')].join(' ').toLowerCase();
+        return okStatus && (!currentSearch || hay.includes(currentSearch));
+    });
+    grid.innerHTML = filtered.length ? filtered.map(cardHtml).join('') : '<div class="empty-state">Nessuna fiera corrisponde ai filtri o alla ricerca.</div>';
+}
+
+// =====================================================================
+//  AVVIO
+// =====================================================================
+window.addEventListener('beforeunload', e => {
+    if (hasUnsavedChanges && eventsData.length) { e.preventDefault(); e.returnValue = 'Hai modifiche non esportate nel backup JSON.'; return e.returnValue; }
+});
+
+(function autoLoad() {
+    const raw = lsGet(RAW_KEY, null);
+    if (raw && raw.length) {
+        try { loadRows(raw, false); } catch (e) { console.error('Errore nel caricamento automatico:', e); }
+    }
+})();
+
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(err => console.error('[PWA] Errore Service Worker:', err));
+    });
+}
+</script>
+</body>
+</html>
